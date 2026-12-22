@@ -1,8 +1,14 @@
 name: PS5 connection check
 
-# Manual, owner-gated non-executable diagnostic signal.
+# Owner-gated non-executable diagnostic signal; no PS5 command execution.
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-connection-check.yml'
+      - 'ports/mercenaries/ps5/**'
+      - 'tools/recomp/test_ps5*.py'
 
 permissions: {}
 
