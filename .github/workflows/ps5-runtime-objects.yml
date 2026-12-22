@@ -1,0 +1,102 @@
+name: PS5 isolated runtime objects and logic tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-runtime-objects.yml'
+      - 'tools/recomp/ps5_runtime_logic.c'
+      - 'ports/mercenaries/ps5/src/**'
+      - 'ports/mercenaries/ps5/vendor/xboxrecomp/src/kernel/nv2a_combiner.*'
+      - 'ports/mercenaries/ps5/vendor/xboxrecomp/src/kernel/nv2a_vsh_interp.*'
+
+permissions: {}
+
+jobs:
+  portable-logic:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch exact reviewed public source
+        shell: bash
+        run: |
+          git init -q source
+          git -C source remote add origin https://github.com/elpetese/Mercenaries-Recompiled-prospero.git
+          git -C source fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git -C source -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+      - name: Test synthetic controller and NV2A utility inputs on Linux
+        shell: bash
+        run: |
+          cd source
+          port=ports/mercenaries/ps5
+          kernel="$port/vendor/xboxrecomp/src/kernel"
+          cc -std=c11 -Wall -Wextra -I src -I "$port/src" -I "$kernel" \
+            tools/recomp/ps5_runtime_logic.c "$port/src/pad_map.c" \
+            "$kernel/nv2a_vsh_interp.c" "$kernel/nv2a_combiner.c" \
+            -lm -o "$RUNNER_TEMP/runtime-logic"
+          "$RUNNER_TEMP/runtime-logic"
+  cross-runtime-objects:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch exact reviewed source and pinned public C headers only
+        shell: bash
+        run: |
+          git init -q source
+          git -C source remote add origin https://github.com/elpetese/Mercenaries-Recompiled-prospero.git
+          git -C source fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git -C source -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+          git init -q public-headers
+          git -C public-headers remote add origin https://github.com/mihawk-99/PS5_PayloadSDK.git
+          git -C public-headers sparse-checkout set --cone include/freebsd
+          git -C public-headers fetch --quiet --depth 1 --filter=blob:none origin b83202be73e930050e00de0f1b4d9ec46c0391bf
+          git -C public-headers -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+          test "$(git -C public-headers rev-parse HEAD)" = b83202be73e930050e00de0f1b4d9ec46c0391bf
+      - name: Compile nine isolated runtime source files
+        shell: bash
+        run: |
+          command -v clang-18
+          clang-18 --version
+          test "$(clang-18 --target=x86_64-sie-ps5 -print-target-triple)" = x86_64-sie-ps5
+          resource="$(clang-18 -print-resource-dir)/include"
+          headers="$PWD/public-headers/include/freebsd"
+          out="$RUNNER_TEMP/runtime-objects"
+          mkdir -p "$out"
+          cd source
+          port=ports/mercenaries/ps5
+          files=(
+            "$port/src/sha256.c" "$port/src/host_files.c" "$port/src/font_ps5.c"
+            "$port/src/pad_map.c" "$port/src/preview_log_ps5.c"
+            "$port/src/graphics_ps5.c" "$port/src/runtime_compat_ps5.c"
+            "$port/vendor/xboxrecomp/src/kernel/nv2a_vsh_interp.c"
+            "$port/vendor/xboxrecomp/src/kernel/nv2a_combiner.c"
+          )
+          for f in "${files[@]}"; do
+            printf 'Compiling %s\n' "$f"
+            clang-18 --target=x86_64-sie-ps5 -std=c11 -nostdinc \
+              -isystem "$resource" -isystem "$headers" \
+              -I src -I src/kernel -I "$port/src" -I "$port/compat" \
+              -DRESOT_PS5=1 -DMERCENARIES_PS5=1 -Wall -Wextra \
+              -c "$f" -o "$out/$(basename "$f" .c).o"
+          done
+          ar rcs "$out/libmerc_runtime_subset.a" "$out"/*.o
+      - name: Verify objects and archive without linking an executable
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, struct
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "runtime-objects"
+          objects = sorted(root.glob("*.o"))
+          if len(objects) != 9:
+              raise SystemExit(f"Expected 9 objects, found {len(objects)}")
+          for p in objects:
+              b = p.read_bytes()
+              if len(b)<64 or b[:6]!=b"\x7fELF\x02\x01" or struct.unpack_from("<HH",b,16)!=(1,62) or struct.unpack_from("<H",b,56)[0]!=0:
+                  raise SystemExit(f"{p.name}: not an ELF64 x86-64 relocatable object")
+              print(f"{p.name}: verified, {len(b)} bytes")
+          PY
+          test "$(ar t "$RUNNER_TEMP/runtime-objects/libmerc_runtime_subset.a" | wc -l)" -eq 9
+          echo "Nine compile-only candidate objects, not a PS5 SDK ABI or full application link."
