@@ -1,21 +1,19 @@
 name: PS5 connection check
 
+# Manual, owner-gated non-executable diagnostic signal.
 on:
   workflow_dispatch:
-  push:
-    branches: [master]
-    paths:
-      - '.github/workflows/ps5-connection-check.yml'
 
 permissions: {}
 
 jobs:
   connection-marker:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-latest
     timeout-minutes: 2
     steps:
-      - name: Publish non-executable verification marker
+      - name: Publish owner-approved verification marker
         shell: bash
         run: |
-          printf '%s\n' 'PS5_CONNECTION_CHECK_V1' 'Cloud runner operational.' >> "$GITHUB_STEP_SUMMARY"
-          printf '%s\n' 'PS5_CONNECTION_CHECK_V1'
+          printf '%s\n' 'PS5_CONNECTION_CHECK_V2' 'Owner-approved diagnostic request.' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' 'PS5_CONNECTION_CHECK_V2'
