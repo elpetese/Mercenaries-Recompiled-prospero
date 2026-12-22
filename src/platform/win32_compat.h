@@ -203,7 +203,12 @@ VOID  SecureZeroMemory(PVOID ptr, SIZE_T cnt);
 unsigned int _clearfp(void);   /* clear pending FPU exception flags */
 
 /* MSVC stack alloca alias. <alloca.h> provides the underlying function. */
+#if defined(RESOT_PS5)
+/* RE-SoT: FreeBSD declares alloca in stdlib.h; PayloadSDK has no alloca.h. */
+#include <stdlib.h>
+#else
 #include <alloca.h>
+#endif
 #define _alloca(n) alloca(n)
 
 /* ---- Win32 file API (POSIX-backed) ----------------------------------- */
