@@ -29,7 +29,16 @@ jobs:
           root = Path("source")
           port = root / "ports/mercenaries/ps5"
           missing = []
-          for p in (port / "CMakeLists.txt", port / "src/main_ps5.c"):
+          required = ["CMakeLists.txt", "src/main_ps5.c", "src/runtime_compat_ps5.c",
+                      "src/graphics_ps5.c", "src/input_ps5.c", "src/pad_map.c",
+                      "src/audio_ps5.c", "src/mmio_ps5.c", "src/memory_ps5.c",
+                      "src/font_ps5.c", "src/video_ps5.c", "src/buttons_ps5.c",
+                      "src/sha256.c", "src/sha256.h", "src/host_files.c", "src/host_files.h",
+                      "src/profile_ini.c", "src/preview_log_ps5.c", "src/nv2a_ps5_compat.c",
+                      "src/merc_optional_ps5.c", "compat/windows.h", "render/shader_compiler.cpp",
+                      "vendor/xboxrecomp/NOTICE", "vendor/xboxrecomp/src/kernel/nv2a_pb_exec.c"]
+          for rel in required:
+              p = port / rel
               if not p.is_file():
                   missing.append(str(p.relative_to(root)))
           tests = list((root / "tools/recomp").glob("test_ps5*.py"))
