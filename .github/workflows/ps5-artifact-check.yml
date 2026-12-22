@@ -1,0 +1,39 @@
+name: PS5 artifact handoff check
+
+on:
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  manifest:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    steps:
+      - name: Generate non-executable handoff test
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import json, os
+          from pathlib import Path
+          manifest = {
+              "schema": "ps5-handoff-check/v1",
+              "kind": "diagnostic-only",
+              "repository": os.environ["GITHUB_REPOSITORY"],
+              "run_id": int(os.environ["GITHUB_RUN_ID"]),
+              "commit": os.environ["GITHUB_SHA"],
+              "executable": False,
+          }
+          Path("handoff-check.json").write_text(json.dumps(manifest, sort_keys=True) + "\n", encoding="utf-8")
+          PY
+          sha256sum handoff-check.json > handoff-check.sha256
+      - name: Upload test manifest only
+        uses: actions/upload-artifact@bbbca2ddaa5d8feaa63e36b76fdaad77386f024f # v7.0.0
+        with:
+          name: ps5-handoff-check
+          path: |
+            handoff-check.json
+            handoff-check.sha256
+          if-no-files-found: error
+          retention-days: 1
