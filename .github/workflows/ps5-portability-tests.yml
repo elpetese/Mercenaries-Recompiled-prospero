@@ -1,0 +1,27 @@
+name: PS5 build portability tests
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-portability-tests.yml'
+      - 'tools/recomp/ps5_relocate_cmake.py'
+      - 'tools/recomp/test_ps5_relocate_cmake.py'
+
+permissions: {}
+
+jobs:
+  portability-tests:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Test the exact revision of the source-only relocation tool
+        shell: bash
+        run: |
+          git init -q source
+          git -C source remote add origin https://github.com/elpetese/Mercenaries-Recompiled-prospero.git
+          git -C source fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git -C source -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+          python3 source/tools/recomp/test_ps5_relocate_cmake.py
