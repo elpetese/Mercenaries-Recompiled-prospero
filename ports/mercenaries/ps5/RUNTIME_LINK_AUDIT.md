@@ -77,3 +77,14 @@ Local validation found 141 exported definitions and all 62 source-candidate
 imports, including two exclusive SRW-lock functions absent from the root
 host object. No header is installed into the active runtime, and no target
 ABI or execution is validated. The temporary source/object is discarded.
+
+## Synthetic Linux-host runtime checks
+A bounded 15-second synthetic executable is built only in the GitHub Linux
+runner's temporary directory from the independent provider and a small C
+harness. With no game assets or console access, it checks recursive critical
+sections, exclusive/shared SRW locking (four threads, 10,000 increments),
+manual/auto-reset events, normal semaphore wait/release, heap zero-init/free,
+and once initialization. The temporary executable is removed and not
+published. A passing test does not establish console ABI, runtime integration,
+performance, or readiness to launch a game. The existing target object batch
+remains relocatable only.

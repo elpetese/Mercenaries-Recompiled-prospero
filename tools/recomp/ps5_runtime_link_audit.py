@@ -1,4 +1,4 @@
-"""Audit candidate relocatable runtime objects. Never produce an executable."""
+"""Audit candidate relocatable runtime objects. Never produce a target executable."""
 import argparse
 import hashlib
 import shutil
@@ -166,7 +166,8 @@ def vendor_host_probe(root, output, symbols):
         subprocess.run(["clang-18", "-std=c11", "-fsyntax-only", str(layout)], check=True)
         print("VENDOR HOST STRUCT CHECK: size=16 flags offset=4 window offset=8")
         obj = staging / "vendor-linux.o"
-        subprocess.run(["clang-18", "-std=c11", "-Wall", "-Wextra", "-c",
+        subprocess.run(["clang-18", "-std=c11", "-Wall", "-Wextra", "-ffunction-sections",
+                        "-fdata-sections", "-pthread", "-c",
                         str(staging / "win32_compat.c"), "-o", str(obj)], check=True)
         verify_object(obj)
         nm = subprocess.check_output(
@@ -179,7 +180,14 @@ def vendor_host_probe(root, output, symbols):
         print(f"VENDOR HOST IMPORT INTERSECTION: {len(matches)}")
         (output / "vendor-linux-provider-matches.txt").write_text(
             "\n".join(matches) + "\n")
-    print("Temporary reference header not installed in active sources; host object not linked or executed.")
+        test = staging / "host_sync_smoke.c"
+        shutil.copyfile(root / "tools/recomp/host_sync_smoke.c", test)
+        executable = staging / "synthetic-linux-host-smoke"
+        subprocess.run(["clang-18", "-std=c11", "-Wall", "-Wextra", "-pthread",
+                        "-Wl,--gc-sections", str(test), str(obj), "-lm",
+                        "-o", str(executable)], check=True)
+        subprocess.run([str(executable)], check=True, timeout=15)
+    print("Temporary reference not installed in active sources; only synthetic Linux-host tests executed.")
 
 def main():
     ap=argparse.ArgumentParser()

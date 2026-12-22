@@ -8,12 +8,15 @@ on:
       - '.github/workflows/ps5-runtime-link-audit.yml'
       - 'tools/recomp/ps5_runtime_batch.py'
       - 'tools/recomp/ps5_runtime_link_audit.py'
+      - 'tools/recomp/host_sync_smoke.c'
+      - 'tools/recomp/reference/**'
       - 'src/kernel/**'
       - 'src/platform/**'
       - 'src/audio/**'
       - 'src/apu/**'
       - 'ports/mercenaries/ps5/src/**'
       - 'ports/mercenaries/ps5/compat/**'
+      - 'ports/mercenaries/ps5/vendor/xboxrecomp/src/platform/**'
 
 permissions: {}
 
