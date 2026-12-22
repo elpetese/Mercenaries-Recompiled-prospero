@@ -1,0 +1,74 @@
+name: PS5 portable host compilation
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-host-compile.yml'
+      - 'ports/mercenaries/ps5/src/**'
+      - 'ports/mercenaries/ps5/render/**'
+      - 'tools/recomp/ps5_host_smoke.c'
+
+permissions: {}
+
+jobs:
+  host-utilities:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Fetch exact source revision
+        shell: bash
+        run: |
+          git init -q source
+          git -C source remote add origin https://github.com/elpetese/Mercenaries-Recompiled-prospero.git
+          git -C source fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git -C source -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+      - name: Compile and test portable C host utilities
+        shell: bash
+        run: |
+          cd source
+          port=ports/mercenaries/ps5/src
+          mkdir -p "${RUNNER_TEMP}/merc-test"
+          cc -std=c11 -Wall -Wextra -I "$port" \
+             tools/recomp/ps5_host_smoke.c "$port/sha256.c" "$port/host_files.c" \
+             -o "${RUNNER_TEMP}/merc-test/smoke"
+          cc -std=c11 -Wall -Wextra -c "$port/font_ps5.c" -o "${RUNNER_TEMP}/merc-test/font.o"
+          mkdir -p "${RUNNER_TEMP}/merc-test/fixture"
+          printf abc > "${RUNNER_TEMP}/merc-test/fixture/Sample.txt"
+          "${RUNNER_TEMP}/merc-test/smoke" "${RUNNER_TEMP}/merc-test/fixture"
+  shader-compiler:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch exact source revision
+        shell: bash
+        run: |
+          git init -q source
+          git -C source remote add origin https://github.com/elpetese/Mercenaries-Recompiled-prospero.git
+          git -C source fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git -C source -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+      - name: Fetch pinned public compiler headers
+        shell: bash
+        run: |
+          fetch_headers() {
+            local name="$1" url="$2" rev="$3"
+            git init -q "$name"
+            git -C "$name" remote add origin "$url"
+            git -C "$name" fetch --quiet --depth 1 origin "$rev"
+            git -C "$name" -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+            test "$(git -C "$name" rev-parse HEAD)" = "$rev"
+          }
+          fetch_headers glslang https://github.com/KhronosGroup/glslang.git a57276bf558f5cf94d3a9854ebdf5a2236849a5a
+          fetch_headers spirv-tools https://github.com/KhronosGroup/SPIRV-Tools.git 7f2d9ee926f98fc77a3ed1e1e0f113b8c9c49458
+          fetch_headers spirv-headers https://github.com/KhronosGroup/SPIRV-Headers.git 01e0577914a75a2569c846778c2f93aa8e6feddd
+      - name: Compile shader translation source to Linux object
+        shell: bash
+        run: |
+          c++ -std=c++17 -Wall -Wextra -I glslang -I spirv-tools/include -I spirv-headers/include \
+              -c source/ports/mercenaries/ps5/render/shader_compiler.cpp \
+              -o "${RUNNER_TEMP}/shader_compiler.o"
+          file "${RUNNER_TEMP}/shader_compiler.o"
+          echo "Host compile only; not a PS5 object, not linked, and not a game build."
