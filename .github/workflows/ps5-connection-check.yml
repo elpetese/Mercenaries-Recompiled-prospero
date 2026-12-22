@@ -1,0 +1,21 @@
+name: PS5 connection check
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-connection-check.yml'
+
+permissions: {}
+
+jobs:
+  connection-marker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Publish non-executable verification marker
+        shell: bash
+        run: |
+          printf '%s\n' 'PS5_CONNECTION_CHECK_V1' 'Cloud runner operational.' >> "$GITHUB_STEP_SUMMARY"
+          printf '%s\n' 'PS5_CONNECTION_CHECK_V1'
