@@ -1,0 +1,43 @@
+name: PS5 runtime extended cross-target batch
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-runtime-batch.yml'
+      - 'tools/recomp/ps5_runtime_batch.py'
+      - 'src/kernel/**'
+      - 'src/platform/**'
+      - 'src/audio/**'
+      - 'src/apu/**'
+      - 'ports/mercenaries/ps5/src/**'
+      - 'ports/mercenaries/ps5/compat/**'
+
+permissions: {}
+
+jobs:
+  runtime-batch:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Obtain exact reviewed source and public C headers
+        shell: bash
+        run: |
+          git init -q source
+          git -C source remote add origin https://github.com/elpetese/Mercenaries-Recompiled-prospero.git
+          git -C source fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git -C source -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+          git init -q public-headers
+          git -C public-headers remote add origin https://github.com/mihawk-99/PS5_PayloadSDK.git
+          git -C public-headers sparse-checkout set --cone include/freebsd
+          git -C public-headers fetch --quiet --depth 1 --filter=blob:none origin b83202be73e930050e00de0f1b4d9ec46c0391bf
+          git -C public-headers -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+          test "$(git -C public-headers rev-parse HEAD)" = b83202be73e930050e00de0f1b4d9ec46c0391bf
+      - name: Compile all listed modules and report failures individually
+        shell: bash
+        run: |
+          clang-18 --version
+          python3 source/tools/recomp/ps5_runtime_batch.py --source source \
+            --headers public-headers/include/freebsd --output "$RUNNER_TEMP/extended-runtime"
