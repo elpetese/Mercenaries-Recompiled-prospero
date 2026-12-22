@@ -43,6 +43,10 @@ PROVIDER_PATHS = (
     "src/apu/apu_dsp.c",
     "ports/mercenaries/ps5/src/runtime_compat_ps5.c",
     "ports/mercenaries/ps5/src/host_files.c",
+    "ports/mercenaries/ps5/src/main_ps5.c",
+    "src/kernel/kernel_thunks.c",
+    "src/kernel/kernel_bridge.c",
+    "ports/mercenaries/ps5/src/graphics_ps5.c",
 )
 STANDARD_C = set("""
 abort abs atoi calloc close cos cosf exit fclose feof fflush fgetc fgets
@@ -64,6 +68,10 @@ SYSTEM_ABI = set("""
 __assert __error __isthreaded __stack_chk_fail __stack_chk_guard __stderrp
 __tls_get_addr
 """.split())
+
+GRAPHICS_INTERFACES = {
+    "nv2a_hw_flush_present", "nv2a_hw_idle_present", "nv2a_hw_readback",
+}
 
 def portable_library_probe(output, symbols):
     # Inspect exports of the installed Linux C/math libraries only; there is
@@ -134,6 +142,9 @@ def provider_report(root, symbols):
         elif symbol.startswith(("sce", "SDL_")):
             status = "external-platform-candidate"
             detail = "platform library; target ABI not verified"
+        elif symbol in GRAPHICS_INTERFACES:
+            status = "graphics-interface-unresolved"
+            detail = "no function body located in reviewed sources; separate authorized renderer review required"
         else:
             status = "unclassified"
             detail = "requires manual dependency review"

@@ -101,3 +101,16 @@ remaining 26 platform-library imports and 7 ABI internals require their
 appropriate authorized target runtime; the 8 integration names require
 source and interface review. All 174 remain unresolved by the target
 relocatable link.
+
+## Remaining source-interface inventory
+The provider audit now reviews three additional existing generic host/runtime
+source paths plus the graphics interface consumer. Five of the eight previous
+unclassified imports have apparent source definitions: two application
+lifecycle interfaces in `main_ps5.c`, two existing runtime interfaces in
+`kernel_bridge.c`, and the logging entry in `kernel_thunks.c`. This is only
+source evidence; none of these files was newly compiled or linked. The other
+three graphics-interface imports are declared by the consumer but no body was
+found among the reviewed sources. No replacement, stub, hardware routine, or
+execution was added. Review is limited to an authorized renderer and target
+SDK. The 133 host-verified matches are unchanged, and all 174 target imports
+remain unresolved.
