@@ -28,3 +28,39 @@ object is never linked into the target batch. The vendor implementation has
 its own header dependency and is not compiled using a substitute. A match
 proves symbol availability in the host object only, not the target ABI or
 runtime correctness.
+
+## Reference header provenance and host layout check
+
+The original generic type header was located in public upstream
+`bystritskiy/rePOP-ps5` at revision
+`29807321d10626b7f4572730fc701a9f00733370`, path
+`port/third_party/xboxrecomp/src/platform/xbox_winnt.h`, blob
+`4e9fb36b5630d45e79b9c1303b9c1a1cd06df0d7`. The upstream MIT license
+matches the existing vendor license byte-for-byte. The paired upstream
+`win32_compat.h` is blob `9ea235c7ff8a5c70ccf1d522879756cc8040f3c9`.
+
+A local x86-64 Linux C compiler produced two independent, non-executed
+relocatable layout-probe objects: one from the current root header pair and
+one from the exact upstream pair, with root lock declarations enabled.
+The six recorded fields matched:
+
+| Layout property | Root | Upstream reference |
+| --- | ---: | ---: |
+| CRITICAL_SECTION size | 80 | 80 |
+| CRITICAL_SECTION alignment | 8 | 8 |
+| LockSemaphore offset | 24 | 24 |
+| RecursionCount offset | 12 | 12 |
+| CONDITION_VARIABLE size | 8 | 8 |
+| SRWLOCK size | 8 | 8 |
+
+Sizes and offsets are bytes. Offsets were encoded as offset+1 in probe
+symbol sizes and decoded in the table. These are host measurements only,
+not target ABI validation. Substituting the upstream type header into a
+temporary copy of the existing local vendor implementation failed a
+Linux syntax-only check: the local vendor compatibility header declares
+RegisterRawInputDevices using RAWINPUTDEVICE, which the pinned reference
+does not define. Therefore the upstream header is not installed into the
+active source tree. No placeholder type, implementation change, target
+link, executable, or device access was attempted. The next prerequisite
+is a matching licensed header revision or a separately reviewed generic
+host API compatibility change.
