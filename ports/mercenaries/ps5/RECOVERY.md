@@ -40,3 +40,25 @@ The original XboxRecomp license and notice are retained; this does not import
 its implementation or any retail game or generated game assets. Upstream's
 PS5 notice documents the separate GPL-3.0-or-later dependencies. Runtime,
 compatibility and vendor files that differ from upstream still require review.
+
+## Local host integration recovery
+
+The console's PS5 NOTICE identifies the same rePOP-ps5 upstream and states
+that new Mercenaries integration is covered by the parent repository license
+(MIT). These existing text-only host integration sources were recovered from
+the owner's local source tree with headers preserved and verified blob hashes:
+
+- `src/runtime_compat_ps5.c` (`a173765dbdf3b966422241f72e5d2f3cad82da93`)
+- `src/graphics_ps5.c` (`711c73dc485e7aa49590a2cbefaf24cf5a4a2a1e`)
+- `src/profile_ini.c` (`f094385bbe9f45f0c488c63350411643e9d3e30f`)
+- `src/preview_log_ps5.c` (`eaa53500b3aa936b00822a39faf3b41163d3227f`)
+- `src/nv2a_ps5_compat.c` (`a78d556f15db4a9d0b7543d76ddfa6f139bad4ee`)
+- `src/merc_optional_ps5.c` (`696feddd112768f7713a33aaa55d4ff924fbca0c`)
+- `compat/windows.h` (`c12539e63f60248e2b7f48d5dbbe0001e0560f1d`)
+- `src/mmio_ps5.c` (`2ceb5bf6c4f367182c4533de54a8e0778bd01ed1`)
+
+These are compatibility and presentation sources, including optional desktop
+UI and diagnostics stubs, not evidence of complete graphics or runtime support.
+The modified XboxRecomp pushbuffer executor remains to be reviewed, and all
+transitive build dependencies still need validation. No game assets or lifted
+game code are included.
