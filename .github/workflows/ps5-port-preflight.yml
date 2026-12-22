@@ -1,0 +1,51 @@
+name: Mercenaries PS5 source preflight
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-port-preflight.yml'
+      - 'ports/mercenaries/ps5/**'
+      - 'tools/recomp/test_ps5*.py'
+
+permissions: {}
+
+jobs:
+  source-readiness:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    steps:
+      - name: Inspect the exact public source revision
+        shell: bash
+        run: |
+          git init -q source
+          git -C source remote add origin https://github.com/elpetese/Mercenaries-Recompiled-prospero.git
+          git -C source fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git -C source -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+          python3 - <<'PY'
+          from pathlib import Path
+          root = Path("source")
+          port = root / "ports/mercenaries/ps5"
+          missing = []
+          for p in (port / "CMakeLists.txt", port / "src/main_ps5.c"):
+              if not p.is_file():
+                  missing.append(str(p.relative_to(root)))
+          tests = list((root / "tools/recomp").glob("test_ps5*.py"))
+          if not tests:
+              missing.append("tools/recomp/test_ps5*.py")
+          if port.is_dir():
+              recipe = port / "CMakeLists.txt"
+              if recipe.is_file():
+                  text = recipe.read_text(encoding="utf-8", errors="replace")
+                  if "/mnt/ext1/" in text or "/mnt/usb0/" in text:
+                      missing.append("replace console-local absolute build paths with documented toolchain inputs")
+          if missing:
+              print("PS5 SOURCE PREFLIGHT BLOCKED:")
+              for item in missing:
+                  print(" -", item)
+              print("Review and recover authorized source only. Do not upload retail data or generated game code.")
+              raise SystemExit(1)
+          print("PS5 source preflight passed; this is not a game build.")
+          PY
