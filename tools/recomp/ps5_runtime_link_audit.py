@@ -55,6 +55,41 @@ strstr strtol strtoul strtoull tan tanf time tolower toupper vsnprintf
 vfprintf vprintf
 """.split())
 
+POSIX_MATH = set("""
+closedir exp2f ferror fnmatch fstat fstatvfs fsync ftruncate getcwd hypot
+log2f lround lseek mkdir open opendir read readdir rmdir setenv stat
+strcasecmp strdup strnlen sysconf unlink unsetenv vsprintf write
+""".split())
+SYSTEM_ABI = set("""
+__assert __error __isthreaded __stack_chk_fail __stack_chk_guard __stderrp
+__tls_get_addr
+""".split())
+
+def portable_library_probe(output, symbols):
+    # Inspect exports of the installed Linux C/math libraries only; there is
+    # no target linking, library substitution, or invocation of these APIs.
+    selected = {s for s in symbols if s in STANDARD_C or s in POSIX_MATH
+                or s.startswith(("pthread_", "sem_", "clock_"))}
+    exports = set()
+    for lib in ("libc.so.6", "libm.so.6"):
+        location = Path(subprocess.check_output(
+            ["cc", "-print-file-name=" + lib], text=True).strip())
+        if not location.is_absolute() or not location.is_file():
+            raise SystemExit(f"Linux library not found: {lib}")
+        nm = subprocess.check_output(
+            ["llvm-nm-18", "-D", "--defined-only", "--format=posix", str(location)],
+            text=True)
+        exports.update(line.split()[0].split("@", 1)[0]
+                       for line in nm.splitlines() if line.split())
+    matches = sorted(selected & exports)
+    missing = sorted(selected - exports)
+    print(f"LINUX LIBRARY EXPORT CHECK: {len(matches)}/{len(selected)}")
+    for name in missing:
+        print(f"LINUX LIBRARY EXPORT NOT FOUND: {name}")
+    (output / "linux-standard-library-matches.txt").write_text(
+        "\n".join(matches) + "\n")
+    print("Host export availability does not validate target library or ABI.")
+
 def source_matches(source, symbol):
     # Strip comments; only look for a non-static declaration-like prefix and
     # a function body rather than a call or prototype. Multiline signatures
@@ -87,9 +122,18 @@ def provider_report(root, symbols):
         elif symbol in STANDARD_C:
             status = "standard-C-candidate"
             detail = "C library; target ABI not verified"
-        elif symbol.startswith(("pthread_", "sem_", "clock_", "sce", "SDL_")):
+        elif symbol in POSIX_MATH:
+            status = "POSIX-math-candidate"
+            detail = "portable OS/C/math API; target ABI not verified"
+        elif symbol in SYSTEM_ABI:
+            status = "system-ABI-candidate"
+            detail = "compiler or system internals; verified target runtime required"
+        elif symbol.startswith(("pthread_", "sem_", "clock_")):
+            status = "thread-time-library-candidate"
+            detail = "portable threading/time API; target ABI not verified"
+        elif symbol.startswith(("sce", "SDL_")):
             status = "external-platform-candidate"
-            detail = "external library; target ABI not verified"
+            detail = "platform library; target ABI not verified"
         else:
             status = "unclassified"
             detail = "requires manual dependency review"
@@ -220,6 +264,7 @@ def main():
     providers=provider_report(args.source.resolve(), symbols)
     (out.parent/"provider-candidates.txt").write_text("\n".join(providers)+"\n",encoding="utf-8")
     print("Source matches are heuristic candidates only; no providers were newly linked.")
+    portable_library_probe(out.parent, symbols)
     host_provider_probe(args.source.resolve(), out.parent, symbols)
     vendor_host_probe(args.source.resolve(), out.parent, symbols)
     print("No native executable or target SDK ABI validated.")

@@ -88,3 +88,16 @@ and once initialization. The temporary executable is removed and not
 published. A passing test does not establish console ABI, runtime integration,
 performance, or readiness to launch a game. The existing target object batch
 remains relocatable only.
+
+## Portable-library and ABI inventory
+The previous 44 unclassified imports split into 29 C/POSIX/math functions,
+7 compiler or system ABI internals, and 8 unresolved integration names.
+The existing 37 standard-C and 5 threading candidates together with the
+29 newly classified names form a 71-symbol portable-library set. The
+runner inspects Linux libc.so.6 and libm.so.6 dynamic exports and compares
+exact symbol names (without ELF version suffixes). This is a host export
+inventory only: no target libraries are substituted or linked. The
+remaining 26 platform-library imports and 7 ABI internals require their
+appropriate authorized target runtime; the 8 integration names require
+source and interface review. All 174 remain unresolved by the target
+relocatable link.
