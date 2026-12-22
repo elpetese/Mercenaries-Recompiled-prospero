@@ -59,6 +59,16 @@ the owner's local source tree with headers preserved and verified blob hashes:
 
 These are compatibility and presentation sources, including optional desktop
 UI and diagnostics stubs, not evidence of complete graphics or runtime support.
-The modified XboxRecomp pushbuffer executor remains to be reviewed, and all
-transitive build dependencies still need validation. No game assets or lifted
+The modified XboxRecomp pushbuffer executor has now been reviewed against the
+pinned upstream and restored; all transitive build dependencies still need validation. No game assets or lifted
 game code are included.
+
+## NV2A pushbuffer executor
+
+The existing `vendor/xboxrecomp/src/kernel/nv2a_pb_exec.c` was recovered from
+the owner’s source tree; blob `aa0a48b503abe8d3798391d8859f1109752cb773`.
+It differs from the pinned upstream blob `03a15e2d6d3d5b7b61e24dffc8afe739370ad0b2`
+by PS5-compatible includes, conditionals, presentation integration and related
+source adjustments. The upstream MIT license and NOTICE are retained. Initial
+source inventory is complete; the workflow now checks additional direct
+host/vendor dependencies separately. This is not a successful native build.

@@ -56,5 +56,40 @@ jobs:
                   print(" -", item)
               print("Review and recover authorized source only. Do not upload retail data or generated game code.")
               raise SystemExit(1)
-          print("PS5 source preflight passed; this is not a game build.")
+          print("PS5 INITIAL SOURCE INVENTORY PASSED:", len(required), "required files present.")
+          # These are further direct build inputs, not retail data or lifted code.
+          # The first inventory alone is insufficient to establish build readiness.
+          additional = [
+              "src/native_start.c", "src/memory_layout_ps5.c", "src/guest_event_ps5.c",
+              "src/ps5_vulkan_compat.c", "render/shader_compiler.h",
+              "vendor/xboxrecomp/LICENSE",
+              "vendor/xboxrecomp/src/platform/win32_compat.c",
+              "vendor/xboxrecomp/src/platform/win32_compat.h",
+              "vendor/xboxrecomp/src/audio/wma_decoder.c",
+              "vendor/xboxrecomp/src/kernel/icall_feedback.c",
+              "vendor/xboxrecomp/src/kernel/recomp_trace.c",
+              "vendor/xboxrecomp/src/kernel/nv2a_pb_scan.c",
+              "vendor/xboxrecomp/src/kernel/nv2a_vsh_interp.c",
+              "vendor/xboxrecomp/src/kernel/nv2a_combiner.c",
+              "vendor/xboxrecomp/src/kernel/nv2a_vsh_interp.h",
+              "vendor/xboxrecomp/src/kernel/nv2a_combiner.h",
+              "vendor/xboxrecomp/src/kernel/nv2a_hw_d3d11.inc",
+              "vendor/xboxrecomp/src/kernel/nv2a_pb_payload.inc",
+              "vendor/xboxrecomp/src/kernel/nv2a_direct.inc",
+              "vendor/xboxrecomp/src/kernel/nv2a_direct.h",
+              "vendor/xboxrecomp/src/usb/ohci.c",
+              "vendor/xboxrecomp/src/usb/usb_gamepad.c",
+              "vendor/xboxrecomp/src/video/video_player.c",
+              "vendor/xboxrecomp/src/video/video_pump.c",
+              "vendor/xboxrecomp/src/video/fb_present.c",
+          ]
+          dependency_missing = [str((port / rel).relative_to(root))
+                                for rel in additional if not (port / rel).is_file()]
+          if dependency_missing:
+              print("PS5 ADDITIONAL SOURCE DEPENDENCIES BLOCKED:")
+              for item in dependency_missing:
+                  print(" -", item)
+              print("Initial inventory complete; dependency closure remains incomplete.")
+              raise SystemExit(1)
+          print("PS5 source preflight passed; this does not validate generated inputs, toolchains, linking or gameplay.")
           PY
