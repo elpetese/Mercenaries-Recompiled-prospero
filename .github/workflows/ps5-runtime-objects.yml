@@ -36,8 +36,8 @@ jobs:
           cd source
           port=ports/mercenaries/ps5
           kernel="$port/vendor/xboxrecomp/src/kernel"
-          cc -std=c11 -Wall -Wextra -I src -I "$port/src" -I "$kernel" \
-            tools/recomp/ps5_runtime_logic.c "$port/src/pad_map.c" \
+          cc -std=c11 -DRESOT_PS5=1 -Wall -Wextra -I src -I "$port/src" -I "$kernel" \
+            tools/recomp/ps5_runtime_logic.c "$port/src/pad_map.c" "$port/src/runtime_compat_ps5.c" \
             "$kernel/nv2a_vsh_interp.c" "$kernel/nv2a_combiner.c" \
             -lm -o "$RUNNER_TEMP/runtime-logic"
           "$RUNNER_TEMP/runtime-logic"

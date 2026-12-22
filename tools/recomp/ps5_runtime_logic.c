@@ -1,5 +1,7 @@
 /* Original synthetic tests for isolated, portable host utility code. */
 #include "pad_ps5.h"
+#include "platform/win32_compat.h"
+#include <stddef.h>
 #include "nv2a_combiner.h"
 #include "nv2a_vsh_interp.h"
 #include <math.h>
@@ -33,5 +35,12 @@ int main(void) {
     if (!actual) return 4;
     for (int i=0;i<4;i++) if (!near(actual[i],value[i])) return 5;
     puts("Synthetic vertex constant round trip passed");
+    _Static_assert(sizeof(SYSTEM_INFO)==48, "Win64 SYSTEM_INFO layout");
+    _Static_assert(offsetof(SYSTEM_INFO,dwNumberOfProcessors)==32, "Win64 processor count offset");
+    SYSTEM_INFO info;
+    memset(&info, 0xff, sizeof info);
+    GetSystemInfo(&info);
+    if (!info.dwNumberOfProcessors || !info.dwPageSize || info.lpMinimumApplicationAddress || info.lpMaximumApplicationAddress) return 6;
+    puts("Portable system information initialization passed");
     return 0;
 }

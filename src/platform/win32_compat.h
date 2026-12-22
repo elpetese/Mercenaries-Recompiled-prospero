@@ -194,6 +194,30 @@ ULONGLONG GetTickCount64(void);
 BOOL  QueryPerformanceCounter(PLARGE_INTEGER count);
 BOOL  QueryPerformanceFrequency(PLARGE_INTEGER freq);
 
+#if defined(RESOT_PS5)
+/* Documented Windows-compatible layout; the POSIX implementation fills
+ * only fields it can determine. Keep the interface local to PS5 builds. */
+typedef struct _SYSTEM_INFO {
+    union {
+        DWORD dwOemId;
+        struct { WORD wProcessorArchitecture; WORD wReserved; };
+    };
+    DWORD dwPageSize;
+    LPVOID lpMinimumApplicationAddress;
+    LPVOID lpMaximumApplicationAddress;
+    DWORD_PTR dwActiveProcessorMask;
+    DWORD dwNumberOfProcessors;
+    DWORD dwProcessorType;
+    DWORD dwAllocationGranularity;
+    WORD wProcessorLevel;
+    WORD wProcessorRevision;
+} SYSTEM_INFO, *LPSYSTEM_INFO;
+VOID GetSystemInfo(LPSYSTEM_INFO info);
+LONG InterlockedOr(volatile LONG *p, LONG v);
+LONG InterlockedAnd(volatile LONG *p, LONG v);
+LONGLONG InterlockedExchange64(volatile LONGLONG *p, LONGLONG v);
+#endif
+
 /* ---- Misc ------------------------------------------------------------- */
 VOID  OutputDebugStringA(LPCSTR str);
 VOID  OutputDebugStringW(LPCWSTR str);
