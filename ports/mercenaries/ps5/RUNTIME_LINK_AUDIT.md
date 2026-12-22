@@ -19,3 +19,12 @@ bodies. It also labels likely standard-C and external-library dependencies.
 These are source-level candidates, not verified definitions: preprocessing,
 type signatures, symbol visibility, and ABI compatibility require separate
 checks. No runtime behavior or target deployment is changed.
+
+## Independent Linux provider probe
+The root generic Win32/POSIX implementation is compiled to a Linux-host
+relocatable object, with its root header lock typedefs enabled. Its global
+function definitions are intersected with the target import list; the host
+object is never linked into the target batch. The vendor implementation has
+its own header dependency and is not compiled using a substitute. A match
+proves symbol availability in the host object only, not the target ABI or
+runtime correctness.

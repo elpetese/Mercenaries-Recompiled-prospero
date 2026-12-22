@@ -98,6 +98,39 @@ def provider_report(root, symbols):
         print(f"PROVIDER SUMMARY {status}: {count}")
     return lines
 
+def host_provider_probe(root, output, symbols):
+    # Compile the existing generic Linux compatibility layer independently.
+    # RESOT_PS5 enables the root header's lock typedefs; this is deliberately
+    # a Linux-host object, not an SDK build or a target-linked provider.
+    host_source = root / "src/platform/win32_compat.c"
+    host_object = output / "linux-win32-provider.o"
+    cmd = ["clang-18", "-std=c11", "-DRESOT_PS5=1", "-Wall", "-Wextra",
+           "-c", str(host_source), "-o", str(host_object)]
+    result = subprocess.run(cmd, capture_output=True, text=True)
+    if result.returncode:
+        print("HOST PROVIDER BLOCKED: compiler rejected Linux compatibility layer")
+        print(result.stderr)
+    else:
+        verify_object(host_object)
+        nm = subprocess.check_output(
+            ["llvm-nm-18", "--extern-only", "--defined-only", "--format=posix",
+             str(host_object)], text=True)
+        defined = {line.split()[0] for line in nm.splitlines()
+                   if len(line.split()) >= 2 and line.split()[1] in {"T", "W"}}
+        matches = sorted(set(symbols) & defined)
+        print(f"HOST PROVIDER VERIFIED FUNCTIONS: {len(defined)}")
+        print(f"HOST PROVIDER IMPORT INTERSECTION: {len(matches)}")
+        for name in matches:
+            print(f"HOST PROVIDER MATCH {name}")
+        (output / "linux-provider-matches.txt").write_text(
+            "\n".join(matches) + "\n", encoding="utf-8")
+    vendor_header = root / "ports/mercenaries/ps5/vendor/xboxrecomp/src/platform/xbox_winnt.h"
+    if not vendor_header.is_file():
+        print("VENDOR PROVIDER BLOCKED: own xbox_winnt.h absent; no fallback header substituted")
+    else:
+        print("VENDOR PROVIDER HEADER PRESENT: separate ABI review still required")
+    print("Linux object was not linked with target objects or executed.")
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--source", type=Path, required=True)
@@ -129,6 +162,7 @@ def main():
     providers=provider_report(args.source.resolve(), symbols)
     (out.parent/"provider-candidates.txt").write_text("\n".join(providers)+"\n",encoding="utf-8")
     print("Source matches are heuristic candidates only; no providers were newly linked.")
+    host_provider_probe(args.source.resolve(), out.parent, symbols)
     print("No native executable or target SDK ABI validated.")
 if __name__=="__main__":
     main()
