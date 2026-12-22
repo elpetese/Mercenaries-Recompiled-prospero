@@ -48,4 +48,4 @@ jobs:
         shell: bash
         run: |
           python3 source/tools/recomp/ps5_runtime_link_audit.py \
-            --objects "$RUNNER_TEMP/runtime25" --output "$RUNNER_TEMP/audit/merc_runtime_combined.o"
+            --source source --objects "$RUNNER_TEMP/runtime25" --output "$RUNNER_TEMP/audit/merc_runtime_combined.o"

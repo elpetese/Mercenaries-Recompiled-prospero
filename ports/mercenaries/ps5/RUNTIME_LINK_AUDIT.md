@@ -11,3 +11,11 @@ the actual authorized SDK, remaining source modules, target libraries and
 full application link are still separate gates. A green audit means only
 that these selected objects can be combined without duplicate-symbol
 conflicts. It does not mean the full port is ready.
+
+## Provider triage
+The audit now prints each unresolved symbol and searches an explicit list of
+existing generic C compatibility sources for apparent non-static function
+bodies. It also labels likely standard-C and external-library dependencies.
+These are source-level candidates, not verified definitions: preprocessing,
+type signatures, symbol visibility, and ABI compatibility require separate
+checks. No runtime behavior or target deployment is changed.

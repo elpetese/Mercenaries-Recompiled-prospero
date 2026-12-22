@@ -2,6 +2,7 @@
 import argparse
 from pathlib import Path
 import struct
+import re
 import subprocess
 from collections import Counter
 
@@ -23,8 +24,83 @@ def group(symbol):
         return "compiler and system runtime"
     return "other platform/library interfaces"
 
+# Source-only triage, restricted to existing generic compatibility/provider C
+# files. A textual match is not evidence of an ABI-compatible definition.
+PROVIDER_PATHS = (
+    "src/platform/win32_compat.c",
+    "ports/mercenaries/ps5/vendor/xboxrecomp/src/platform/win32_compat.c",
+    "src/kernel/kernel_pool.c",
+    "src/kernel/kernel_rtl.c",
+    "src/kernel/kernel_file.c",
+    "src/kernel/kernel_sync.c",
+    "src/kernel/kernel_thread.c",
+    "src/audio/dsound_device.c",
+    "src/apu/apu_core.c",
+    "src/apu/apu_vp.c",
+    "src/apu/apu_dsp.c",
+    "ports/mercenaries/ps5/src/runtime_compat_ps5.c",
+    "ports/mercenaries/ps5/src/host_files.c",
+)
+STANDARD_C = set("""
+abort abs atoi calloc close cos cosf exit fclose feof fflush fgetc fgets
+fopen fprintf fputc fputs fread free fseek ftell fwrite getenv isalpha
+isdigit isspace labs log logf malloc memchr memcmp memcpy memmove memset
+perror pow powf printf putchar puts qsort rand realloc remove rename
+round scanf sin sinf snprintf sprintf sqrt sqrtf srand sscanf strcat
+strchr strcmp strcpy strerror strlen strncat strncmp strncpy strrchr
+strstr strtol strtoul strtoull tan tanf time tolower toupper vsnprintf
+vfprintf vprintf
+""".split())
+
+def source_matches(source, symbol):
+    # Strip comments; only look for a non-static declaration-like prefix and
+    # a function body rather than a call or prototype. Multiline signatures
+    # are accepted. Conditional compilation/macros and types are not resolved.
+    pattern = (r"(?m)^[ \t]*(?P<prefix>[A-Za-z_][\w \t*]*?)"
+               r"[ \t*]+" + re.escape(symbol) +
+               r"\s*\([^;{}]*?\)\s*\{")
+    for m in re.finditer(pattern, source):
+        prefix = m.group("prefix").split()
+        if not set(prefix) & {"static", "return", "if", "while", "switch", "for", "else"}:
+            return True
+    return False
+
+def provider_report(root, symbols):
+    sources = {}
+    for name in PROVIDER_PATHS:
+        path = root / name
+        if not path.is_file():
+            print(f"PROVIDER SOURCE ABSENT: {name}")
+            continue
+        raw = path.read_text(encoding="utf-8", errors="replace")
+        sources[name] = re.sub(r"/\*.*?\*/|//[^\n]*", "", raw, flags=re.S)
+    counts = Counter()
+    lines = []
+    for symbol in symbols:
+        hits = [name for name, source in sources.items() if source_matches(source, symbol)]
+        if hits:
+            status = "source-candidate"
+            detail = ", ".join(hits)
+        elif symbol in STANDARD_C:
+            status = "standard-C-candidate"
+            detail = "C library; target ABI not verified"
+        elif symbol.startswith(("pthread_", "sem_", "clock_", "sce", "SDL_")):
+            status = "external-platform-candidate"
+            detail = "external library; target ABI not verified"
+        else:
+            status = "unclassified"
+            detail = "requires manual dependency review"
+        counts[status] += 1
+        line = f"{symbol}: {status} | {detail}"
+        lines.append(line)
+        print(f"IMPORT PROVIDER {line}")
+    for status, count in sorted(counts.items()):
+        print(f"PROVIDER SUMMARY {status}: {count}")
+    return lines
+
 def main():
     ap=argparse.ArgumentParser()
+    ap.add_argument("--source", type=Path, required=True)
     ap.add_argument("--objects", type=Path, required=True)
     ap.add_argument("--output", type=Path, required=True)
     args=ap.parse_args()
@@ -50,7 +126,9 @@ def main():
         print(f"IMPORT GROUP {name}: {count}")
     report=out.parent/"unresolved-symbols.txt"
     report.write_text("\n".join(symbols)+"\n",encoding="utf-8")
-    print("Symbol report created inside runner only; unresolved imports are expected.")
+    providers=provider_report(args.source.resolve(), symbols)
+    (out.parent/"provider-candidates.txt").write_text("\n".join(providers)+"\n",encoding="utf-8")
+    print("Source matches are heuristic candidates only; no providers were newly linked.")
     print("No native executable or target SDK ABI validated.")
 if __name__=="__main__":
     main()
