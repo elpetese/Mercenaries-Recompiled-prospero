@@ -1,0 +1,51 @@
+name: PS5 runtime combined relocatable link audit
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-runtime-link-audit.yml'
+      - 'tools/recomp/ps5_runtime_batch.py'
+      - 'tools/recomp/ps5_runtime_link_audit.py'
+      - 'src/kernel/**'
+      - 'src/platform/**'
+      - 'src/audio/**'
+      - 'src/apu/**'
+      - 'ports/mercenaries/ps5/src/**'
+      - 'ports/mercenaries/ps5/compat/**'
+
+permissions: {}
+
+jobs:
+  relocatable-link:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - name: Obtain exact public source and pinned public C headers only
+        shell: bash
+        run: |
+          git init -q source
+          git -C source remote add origin https://github.com/elpetese/Mercenaries-Recompiled-prospero.git
+          git -C source fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git -C source -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+          git init -q public-headers
+          git -C public-headers remote add origin https://github.com/mihawk-99/PS5_PayloadSDK.git
+          git -C public-headers sparse-checkout set --cone include/freebsd
+          git -C public-headers fetch --quiet --depth 1 --filter=blob:none origin b83202be73e930050e00de0f1b4d9ec46c0391bf
+          git -C public-headers -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+          test "$(git -C public-headers rev-parse HEAD)" = b83202be73e930050e00de0f1b4d9ec46c0391bf
+      - name: Recompile both runtime batches with consistent target flags
+        shell: bash
+        run: |
+          command -v clang-18
+          command -v ld.lld-18
+          command -v llvm-nm-18
+          python3 source/tools/recomp/ps5_runtime_batch.py --source source \
+            --headers public-headers/include/freebsd --output "$RUNNER_TEMP/runtime25" --include-baseline
+      - name: Strict relocatable link and undefined-import audit
+        shell: bash
+        run: |
+          python3 source/tools/recomp/ps5_runtime_link_audit.py \
+            --objects "$RUNNER_TEMP/runtime25" --output "$RUNNER_TEMP/audit/merc_runtime_combined.o"

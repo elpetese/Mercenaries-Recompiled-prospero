@@ -25,6 +25,17 @@ SOURCES = [
     "ports/mercenaries/ps5/src/nv2a_ps5_compat.c",
     "ports/mercenaries/ps5/src/video_ps5.c"
 ]
+BASELINE_SOURCES = [
+    "ports/mercenaries/ps5/src/sha256.c",
+    "ports/mercenaries/ps5/src/host_files.c",
+    "ports/mercenaries/ps5/src/font_ps5.c",
+    "ports/mercenaries/ps5/src/pad_map.c",
+    "ports/mercenaries/ps5/src/preview_log_ps5.c",
+    "ports/mercenaries/ps5/src/graphics_ps5.c",
+    "ports/mercenaries/ps5/src/runtime_compat_ps5.c",
+    "ports/mercenaries/ps5/vendor/xboxrecomp/src/kernel/nv2a_vsh_interp.c",
+    "ports/mercenaries/ps5/vendor/xboxrecomp/src/kernel/nv2a_combiner.c"
+]
 ROOT_INCLUDES = [
     "src", "src/kernel", "src/apu", "src/nv2a", "src/d3d",
     "src/audio", "src/input", "ports/mercenaries/ps5/compat",
@@ -41,6 +52,7 @@ def main():
     ap.add_argument("--source", type=Path, required=True)
     ap.add_argument("--headers", type=Path, required=True)
     ap.add_argument("--output", type=Path, required=True)
+    ap.add_argument("--include-baseline", action="store_true")
     args = ap.parse_args()
     source = args.source.resolve()
     headers = args.headers.resolve()
@@ -58,7 +70,8 @@ def main():
         flags.extend(["-I", str(source / inc)])
     good = []
     failed = []
-    for rel in SOURCES:
+    selected = SOURCES + BASELINE_SOURCES if args.include_baseline else SOURCES
+    for rel in selected:
         target = output / (rel.replace("/", "_")[:-2] + ".o")
         print("COMPILING", rel, flush=True)
         proc = subprocess.run(flags + ["-c", str(source / rel), "-o", str(target)],
@@ -70,12 +83,12 @@ def main():
         else:
             print("VERIFIED", rel, target.stat().st_size, "bytes", flush=True)
             good.append(target)
-    print(f"RESULT {len(good)}/{len(SOURCES)} verified candidate target objects", flush=True)
+    print(f"RESULT {len(good)}/{len(selected)} verified candidate target objects", flush=True)
     for rel in failed:
         print("UNRESOLVED", rel, flush=True)
     if failed:
         return 1
-    archive = output / "libmerc_runtime_batch.a"
+    archive = output / ("libmerc_runtime_combined.a" if args.include_baseline else "libmerc_runtime_batch.a")
     subprocess.run(["ar", "rcs", str(archive)] + [str(p) for p in good], check=True)
     print("Static archive created; no SDK ABI or executable link validated.")
     return 0
