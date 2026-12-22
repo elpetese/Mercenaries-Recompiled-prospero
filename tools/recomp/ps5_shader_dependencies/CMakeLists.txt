@@ -27,22 +27,35 @@ set(ENABLE_OPT OFF CACHE BOOL "" FORCE)
 add_subdirectory("${MERC_SHADER_DEPS}/spirv-tools" "${CMAKE_BINARY_DIR}/spirv-tools" EXCLUDE_FROM_ALL)
 add_subdirectory("${MERC_SHADER_DEPS}/glslang" "${CMAKE_BINARY_DIR}/glslang" EXCLUDE_FROM_ALL)
 
-add_custom_target(merc_shader_archives DEPENDS
+# The shader translator is also compiled as a library; no target application
+# is linked or executed in cross builds.
+get_filename_component(port "${CMAKE_CURRENT_LIST_DIR}/../../../ports/mercenaries/ps5/render" ABSOLUTE)
+add_library(merc_shader_translation STATIC "${port}/shader_compiler.cpp")
+target_compile_features(merc_shader_translation PRIVATE cxx_std_17)
+target_include_directories(merc_shader_translation PUBLIC "${port}" PRIVATE
+  "${MERC_SHADER_DEPS}/glslang"
+  "${MERC_SHADER_DEPS}/spirv-tools/include"
+  "${MERC_SHADER_DEPS}/spirv-headers/include")
+target_link_libraries(merc_shader_translation PRIVATE glslang::glslang
+  glslang::SPIRV glslang::glslang-default-resource-limits
+  SPIRV-Tools-opt SPIRV-Tools-link SPIRV-Tools-static)
+
+add_custom_target(merc_shader_archives)
+add_dependencies(merc_shader_archives
   SPIRV-Tools-static SPIRV-Tools-opt SPIRV-Tools-link
-  glslang SPIRV glslang-default-resource-limits)
+  glslang SPIRV glslang-default-resource-limits merc_shader_translation)
 
 # Do not create or run a target application when cross-compiling.
 if(NOT CMAKE_CROSSCOMPILING)
   find_package(Threads REQUIRED)
-  get_filename_component(port "${CMAKE_CURRENT_LIST_DIR}/../../../ports/mercenaries/ps5/render" ABSOLUTE)
-  add_executable(merc_shader_smoke smoke.cpp "${port}/shader_compiler.cpp")
+  add_executable(merc_shader_smoke smoke.cpp)
   target_compile_features(merc_shader_smoke PRIVATE cxx_std_17)
-  target_include_directories(merc_shader_smoke PRIVATE "${port}"
+  target_include_directories(merc_shader_smoke PRIVATE
     "${MERC_SHADER_DEPS}/glslang"
     "${MERC_SHADER_DEPS}/spirv-tools/include"
     "${MERC_SHADER_DEPS}/spirv-headers/include")
-  target_link_libraries(merc_shader_smoke PRIVATE glslang::glslang
-    glslang::SPIRV glslang::glslang-default-resource-limits
+  target_link_libraries(merc_shader_smoke PRIVATE merc_shader_translation
+    glslang::glslang glslang::SPIRV glslang::glslang-default-resource-limits
     SPIRV-Tools-opt SPIRV-Tools-link SPIRV-Tools-static Threads::Threads)
   enable_testing()
   add_test(NAME synthetic_shader_translation COMMAND merc_shader_smoke)

@@ -73,15 +73,15 @@ jobs:
                   raise SystemExit("Compiler target mismatch")
           print("All generated compile commands use the requested target")
           PY
-      - name: Compile SPIRV-Tools and glslang archives only
+      - name: Compile SPIRV-Tools, glslang and shader translator archives only
         run: cmake --build build --target merc_shader_archives --parallel 3
       - name: Validate archive members are relocatable x86-64 objects
         shell: bash
         run: |
           python3 - <<'PY'
           import pathlib, struct
-          root = pathlib.Path("build/spirv-tools")
-          for name in ["libSPIRV-Tools.a", "libSPIRV-Tools-opt.a", "libSPIRV-Tools-link.a"]:
+          root = pathlib.Path("build")
+          for name in ["libSPIRV-Tools.a", "libSPIRV-Tools-opt.a", "libSPIRV-Tools-link.a", "libmerc_shader_translation.a"]:
               files = list(root.rglob(name))
               if len(files) != 1:
                   raise SystemExit(f"{name}: archive not uniquely found")
