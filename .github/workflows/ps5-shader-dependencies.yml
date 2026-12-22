@@ -1,0 +1,54 @@
+name: Shader dependency build and link test
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-shader-dependencies.yml'
+      - 'tools/recomp/ps5_shader_dependencies/**'
+      - 'ports/mercenaries/ps5/render/shader_compiler.*'
+
+permissions: {}
+
+jobs:
+  host-dependency-link:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Fetch reviewed source and exact dependency revisions
+        shell: bash
+        run: |
+          fetch_pin() {
+            local name="$1" url="$2" rev="$3"
+            git init -q "$name"
+            git -C "$name" remote add origin "$url"
+            git -C "$name" fetch --quiet --depth 1 origin "$rev"
+            git -C "$name" -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+            test "$(git -C "$name" rev-parse HEAD)" = "$rev"
+          }
+          fetch_pin source https://github.com/elpetese/Mercenaries-Recompiled-prospero.git "$GITHUB_SHA"
+          mkdir -p deps
+          fetch_pin deps/glslang https://github.com/KhronosGroup/glslang.git a57276bf558f5cf94d3a9854ebdf5a2236849a5a
+          fetch_pin deps/spirv-tools https://github.com/KhronosGroup/SPIRV-Tools.git 7f2d9ee926f98fc77a3ed1e1e0f113b8c9c49458
+          fetch_pin deps/spirv-headers https://github.com/KhronosGroup/SPIRV-Headers.git 01e0577914a75a2569c846778c2f93aa8e6feddd
+      - name: Configure isolated host build
+        run: |
+          cmake -S source/tools/recomp/ps5_shader_dependencies -B build -G Ninja \
+            -DMERC_SHADER_DEPS="$PWD/deps" -DCMAKE_BUILD_TYPE=Release \
+            '-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG' '-DCMAKE_C_FLAGS_RELEASE=-O1 -DNDEBUG'
+      - name: Build and link all three SPIRV-Tools static libraries
+        run: cmake --build build --target merc_shader_archives merc_shader_smoke --parallel 3
+      - name: Verify archives and run synthetic shader test
+        shell: bash
+        run: |
+          for name in libSPIRV-Tools.a libSPIRV-Tools-opt.a libSPIRV-Tools-link.a; do
+            mapfile -t found < <(find build/spirv-tools -type f -name "$name")
+            test "${#found[@]}" -eq 1
+            ar t "${found[0]}" > "$RUNNER_TEMP/$name.members"
+            test -s "$RUNNER_TEMP/$name.members"
+            printf '%s: %s archive members\n' "$name" "$(wc -l < "$RUNNER_TEMP/$name.members")"
+          done
+          ctest --test-dir build --output-on-failure --verbose
+          echo "Host dependency and renderer translation test only; no PS5 ABI or game linkage verified."
