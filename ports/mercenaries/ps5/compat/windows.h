@@ -3,8 +3,10 @@
 #define RESOT_PS5_WINDOWS_H
 #include "platform/win32_compat.h"
 
+#ifndef SRWLOCK_INIT
 typedef struct { PVOID Ptr; } SRWLOCK, *PSRWLOCK;
 #define SRWLOCK_INIT { NULL }
+#endif
 typedef struct { USHORT usUsagePage, usUsage; DWORD dwFlags; HWND hwndTarget; } RAWINPUTDEVICE;
 VOID InitializeSRWLock(PSRWLOCK lock);
 VOID AcquireSRWLockShared(PSRWLOCK lock);
