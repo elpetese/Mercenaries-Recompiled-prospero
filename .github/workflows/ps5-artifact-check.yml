@@ -2,6 +2,12 @@ name: PS5 artifact handoff check
 
 on:
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-artifact-check.yml'
+      - 'ports/mercenaries/ps5/**'
+      - 'tools/recomp/test_ps5*.py'
 
 permissions: {}
 
