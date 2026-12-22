@@ -1,0 +1,110 @@
+name: PS5 shader static archive cross-build candidate
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-shader-archive-cross.yml'
+      - 'tools/recomp/ps5_shader_dependencies/**'
+
+permissions: {}
+
+jobs:
+  static-archives:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    steps:
+      - name: Obtain pinned public source and headers
+        shell: bash
+        run: |
+          fetch_pin() {
+            local name="$1" url="$2" rev="$3"
+            git init -q "$name"
+            git -C "$name" remote add origin "$url"
+            git -C "$name" fetch --quiet --depth 1 origin "$rev"
+            git -C "$name" -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+            test "$(git -C "$name" rev-parse HEAD)" = "$rev"
+          }
+          fetch_pin source https://github.com/elpetese/Mercenaries-Recompiled-prospero.git "$GITHUB_SHA"
+          mkdir -p deps
+          fetch_pin deps/glslang https://github.com/KhronosGroup/glslang.git a57276bf558f5cf94d3a9854ebdf5a2236849a5a
+          fetch_pin deps/spirv-tools https://github.com/KhronosGroup/SPIRV-Tools.git 7f2d9ee926f98fc77a3ed1e1e0f113b8c9c49458
+          fetch_pin deps/spirv-headers https://github.com/KhronosGroup/SPIRV-Headers.git 01e0577914a75a2569c846778c2f93aa8e6feddd
+          git init -q public-headers
+          git -C public-headers remote add origin https://github.com/mihawk-99/PS5_PayloadSDK.git
+          git -C public-headers sparse-checkout set --cone include/freebsd
+          git -C public-headers fetch --quiet --depth 1 --filter=blob:none origin b83202be73e930050e00de0f1b4d9ec46c0391bf
+          git -C public-headers -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+          test "$(git -C public-headers rev-parse HEAD)" = b83202be73e930050e00de0f1b4d9ec46c0391bf
+          test -f public-headers/include/freebsd/stdio.h
+          # Only the public BSD C headers are used. No SDK scripts, stubs, tools or loaders are built or run.
+      - name: Prepare compiler and generic libc++ headers
+        shell: bash
+        run: |
+          command -v clang-18
+          command -v clang++-18
+          if [ ! -f /usr/lib/llvm-18/include/c++/v1/__config_site ]; then
+            sudo apt-get update -qq
+            sudo apt-get install -y --no-install-recommends libc++-18-dev
+          fi
+          test -f /usr/lib/llvm-18/include/c++/v1/__config_site
+          dpkg-query -W libc++-18-dev || true
+          clang++-18 --version
+      - name: Configure static-only cross build, with no SDK runtime
+        shell: bash
+        run: |
+          cmake -S source/tools/recomp/ps5_shader_dependencies -B build -G Ninja \
+            -DCMAKE_TOOLCHAIN_FILE="$PWD/source/tools/recomp/ps5_shader_dependencies/public_headers_cross.cmake" \
+            -DMERC_SHADER_DEPS="$PWD/deps" \
+            -DTARGET_C_HEADERS="$PWD/public-headers/include/freebsd" \
+            -DTARGET_CXX_HEADERS=/usr/lib/llvm-18/include/c++/v1 \
+            -DCLANG_RESOURCE_HEADERS="$(clang-18 -print-resource-dir)/include" \
+            -DCMAKE_BUILD_TYPE=Release -DCMAKE_EXPORT_COMPILE_COMMANDS=ON \
+            '-DCMAKE_CXX_FLAGS_RELEASE=-O1 -DNDEBUG' '-DCMAKE_C_FLAGS_RELEASE=-O1 -DNDEBUG'
+          python3 - <<'PY'
+          import json
+          commands = json.load(open("build/compile_commands.json"))
+          if not commands:
+              raise SystemExit("No compilation database")
+          for entry in commands:
+              if "--target=x86_64-sie-ps5" not in entry["command"]:
+                  raise SystemExit("Compiler target mismatch")
+          print("All generated compile commands use the requested target")
+          PY
+      - name: Compile SPIRV-Tools and glslang archives only
+        run: cmake --build build --target merc_shader_archives --parallel 3
+      - name: Validate archive members are relocatable x86-64 objects
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import pathlib, struct
+          root = pathlib.Path("build/spirv-tools")
+          for name in ["libSPIRV-Tools.a", "libSPIRV-Tools-opt.a", "libSPIRV-Tools-link.a"]:
+              files = list(root.rglob(name))
+              if len(files) != 1:
+                  raise SystemExit(f"{name}: archive not uniquely found")
+              raw = files[0].read_bytes()
+              if raw[:8] != b"!<arch>\n":
+                  raise SystemExit(f"{name}: expected standard archive")
+              pos, count = 8, 0
+              while pos < len(raw):
+                  h = raw[pos:pos+60]
+                  if len(h) != 60 or h[58:60] != b"`\n":
+                      raise SystemExit(f"{name}: malformed archive")
+                  size = int(h[48:58].strip())
+                  label = h[:16].decode("ascii").strip()
+                  member = raw[pos+60:pos+60+size]
+                  if label not in ("/", "//", "/SYM64/"):
+                      if len(member) < 64 or member[:6] != b"\x7fELF\x02\x01":
+                          raise SystemExit(f"{name}: non-ELF64 member")
+                      if struct.unpack_from("<HH", member, 16) != (1, 62) or struct.unpack_from("<H", member, 56)[0] != 0:
+                          raise SystemExit(f"{name}: member is not x86-64 relocatable")
+                      count += 1
+                  pos += 60 + size + size % 2
+              if not count:
+                  raise SystemExit(f"{name}: empty archive")
+              print(f"{name}: {count} verified cross-compiled ELF64 relocatable members")
+          print("Experimental archive build only. Generic libc++ headers are NOT proof of PS5 SDK ABI compatibility.")
+          PY
