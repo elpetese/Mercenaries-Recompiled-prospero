@@ -1,5 +1,8 @@
 """Audit candidate relocatable runtime objects. Never produce an executable."""
 import argparse
+import hashlib
+import shutil
+import tempfile
 from pathlib import Path
 import struct
 import re
@@ -131,6 +134,53 @@ def host_provider_probe(root, output, symbols):
         print("VENDOR PROVIDER HEADER PRESENT: separate ABI review still required")
     print("Linux object was not linked with target objects or executed.")
 
+def vendor_host_probe(root, output, symbols):
+    """Isolated Linux-only check using a pinned reference and existing type."""
+    reference = root / "tools/recomp/reference/xbox_winnt.h"
+    reference_bytes = reference.read_bytes()
+    blob = hashlib.sha1(f"blob {len(reference_bytes)}\0".encode() + reference_bytes).hexdigest()
+    if blob != "4e9fb36b5630d45e79b9c1303b9c1a1cd06df0d7":
+        raise SystemExit("Unexpected reference header contents")
+    compat = (root / "ports/mercenaries/ps5/compat/windows.h").read_text()
+    declarations = [line for line in compat.splitlines()
+                    if line.startswith("typedef struct ") and line.endswith("} RAWINPUTDEVICE;")]
+    if len(declarations) != 1:
+        raise SystemExit("Expected one existing RAWINPUTDEVICE declaration")
+    vendor = root / "ports/mercenaries/ps5/vendor/xboxrecomp/src/platform"
+    raw = reference_bytes.decode("utf-8")
+    marker = '#include "win32_compat.h"'
+    if raw.count(marker) != 1:
+        raise SystemExit("Unexpected reference include structure")
+    with tempfile.TemporaryDirectory(prefix="vendor-host-probe-") as temp:
+        staging = Path(temp)
+        for name in ("win32_compat.c", "win32_compat.h"):
+            shutil.copyfile(vendor / name, staging / name)
+        (staging / "xbox_winnt.h").write_text(
+            raw.replace(marker, declarations[0] + "\n" + marker))
+        layout = staging / "layout.c"
+        layout.write_text(
+            '#include "xbox_winnt.h"\n#include <stddef.h>\n'
+            '_Static_assert(sizeof(RAWINPUTDEVICE)==16, "size");\n'
+            '_Static_assert(offsetof(RAWINPUTDEVICE,dwFlags)==4, "flags offset");\n'
+            '_Static_assert(offsetof(RAWINPUTDEVICE,hwndTarget)==8, "window offset");\n')
+        subprocess.run(["clang-18", "-std=c11", "-fsyntax-only", str(layout)], check=True)
+        print("VENDOR HOST STRUCT CHECK: size=16 flags offset=4 window offset=8")
+        obj = staging / "vendor-linux.o"
+        subprocess.run(["clang-18", "-std=c11", "-Wall", "-Wextra", "-c",
+                        str(staging / "win32_compat.c"), "-o", str(obj)], check=True)
+        verify_object(obj)
+        nm = subprocess.check_output(
+            ["llvm-nm-18", "--extern-only", "--defined-only", "--format=posix", str(obj)],
+            text=True)
+        defined = {line.split()[0] for line in nm.splitlines()
+                   if len(line.split()) >= 2 and line.split()[1] in {"T", "W"}}
+        matches = sorted(set(symbols) & defined)
+        print(f"VENDOR HOST VERIFIED FUNCTIONS: {len(defined)}")
+        print(f"VENDOR HOST IMPORT INTERSECTION: {len(matches)}")
+        (output / "vendor-linux-provider-matches.txt").write_text(
+            "\n".join(matches) + "\n")
+    print("Temporary reference header not installed in active sources; host object not linked or executed.")
+
 def main():
     ap=argparse.ArgumentParser()
     ap.add_argument("--source", type=Path, required=True)
@@ -163,6 +213,7 @@ def main():
     (out.parent/"provider-candidates.txt").write_text("\n".join(providers)+"\n",encoding="utf-8")
     print("Source matches are heuristic candidates only; no providers were newly linked.")
     host_provider_probe(args.source.resolve(), out.parent, symbols)
+    vendor_host_probe(args.source.resolve(), out.parent, symbols)
     print("No native executable or target SDK ABI validated.")
 if __name__=="__main__":
     main()

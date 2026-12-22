@@ -64,3 +64,16 @@ active source tree. No placeholder type, implementation change, target
 link, executable, or device access was attempted. The next prerequisite
 is a matching licensed header revision or a separately reviewed generic
 host API compatibility change.
+
+## Existing RAWINPUTDEVICE type: isolated provider check
+The local PS5 compatibility header already provides the missing type. The
+new audit retains an exact, licensed upstream reference under the tools
+folder, verifies its Git blob hash, and stages it with only that existing
+declaration and the existing vendor compatibility sources in a temporary
+Linux-host directory. Static layout assertions check size 16, flags offset
+4, and window offset 8 (bytes, x86-64 host). The probe compiles to an object
+and counts exported function definitions intersecting the prior imports.
+Local validation found 141 exported definitions and all 62 source-candidate
+imports, including two exclusive SRW-lock functions absent from the root
+host object. No header is installed into the active runtime, and no target
+ABI or execution is validated. The temporary source/object is discarded.
