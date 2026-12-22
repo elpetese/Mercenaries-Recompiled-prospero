@@ -1,0 +1,67 @@
+name: PS5 cross-target object probe
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - '.github/workflows/ps5-cross-target.yml'
+      - 'tools/recomp/ps5_cross_probe.*'
+      - 'ports/mercenaries/ps5/src/font_ps5.c'
+
+permissions: {}
+
+jobs:
+  cross-object:
+    if: ${{ github.actor == 'elpetese' && github.actor_id == '98435678' && github.triggering_actor == 'elpetese' && github.ref == 'refs/heads/master' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 8
+    steps:
+      - name: Fetch exact public source revision
+        shell: bash
+        run: |
+          git init -q source
+          git -C source remote add origin https://github.com/elpetese/Mercenaries-Recompiled-prospero.git
+          git -C source fetch --quiet --depth 1 origin "$GITHUB_SHA"
+          git -C source -c core.hooksPath=/dev/null checkout --quiet --detach FETCH_HEAD
+      - name: Select compiler and verify target triple
+        shell: bash
+        run: |
+          command -v clang-18
+          command -v clang++-18
+          clang-18 --version
+          clang++-18 --version
+          target="$(clang-18 --target=x86_64-sie-ps5 -print-target-triple)"
+          printf 'LLVM target: %s\n' "$target"
+          test "$target" = x86_64-sie-ps5
+      - name: Compile C and C++ relocatable objects, without SDK or linker
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/ps5-cross"
+          cd source
+          clang-18 --target=x86_64-sie-ps5 -std=c11 -ffreestanding -Wall -Wextra -Werror \
+              -c tools/recomp/ps5_cross_probe.c -o "$RUNNER_TEMP/ps5-cross/c_probe.o"
+          clang++-18 --target=x86_64-sie-ps5 -std=c++17 -ffreestanding -Wall -Wextra -Werror \
+              -c tools/recomp/ps5_cross_probe.cpp -o "$RUNNER_TEMP/ps5-cross/cxx_probe.o"
+          clang-18 --target=x86_64-sie-ps5 -std=c11 -ffreestanding -Wall -Wextra \
+              -c ports/mercenaries/ps5/src/font_ps5.c -o "$RUNNER_TEMP/ps5-cross/font_ps5.o"
+      - name: Verify object format and reject executable files
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          import os, pathlib, struct
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "ps5-cross"
+          for name in ("c_probe.o", "cxx_probe.o", "font_ps5.o"):
+              data = (root / name).read_bytes()
+              if len(data) < 64 or data[:4] != b"\x7fELF":
+                  raise SystemExit(f"{name}: invalid ELF")
+              if data[4:6] != bytes([2, 1]):
+                  raise SystemExit(f"{name}: expected ELF64 little-endian")
+              kind, machine = struct.unpack_from("<HH", data, 16)
+              phnum = struct.unpack_from("<H", data, 56)[0]
+              if kind != 1 or machine != 62 or phnum != 0:
+                  raise SystemExit(f"{name}: expected x86-64 relocatable object without program headers")
+              print(f"{name}: verified ELF64 x86-64 relocatable ({len(data)} bytes); OS ABI {data[7]}")
+          print("Cross-target compiler probe passed. No SDK ABI, link, game, or console execution has been validated.")
+          PY
+          for obj in "$RUNNER_TEMP/ps5-cross/"*.o; do readelf -h "$obj"; done
