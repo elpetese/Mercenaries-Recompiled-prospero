@@ -21,6 +21,9 @@
 
 #include "apu_state.h"
 #include "fpconv.h"
+#if defined(RESOT_PS5)
+#include "platform/win32_compat.h"
+#endif
 
 extern volatile int g_audio_muted;
 

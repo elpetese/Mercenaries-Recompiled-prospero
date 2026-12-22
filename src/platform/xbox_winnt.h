@@ -210,6 +210,12 @@ typedef struct _RTL_CRITICAL_SECTION {
 typedef struct { PVOID Ptr; } CONDITION_VARIABLE, *PCONDITION_VARIABLE;
 #define CONDITION_VARIABLE_INIT { NULL }
 
+/* PS5 uses the existing vendor POSIX reader/writer lock implementation. */
+#if defined(RESOT_PS5)
+typedef struct { PVOID Ptr; } SRWLOCK, *PSRWLOCK;
+#define SRWLOCK_INIT { NULL }
+#endif
+
 /* ---- Common small structs ---------------------------------------------- */
 typedef struct _FILETIME   { DWORD dwLowDateTime; DWORD dwHighDateTime; }
         FILETIME, *PFILETIME, *LPFILETIME;
